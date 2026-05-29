@@ -7,8 +7,9 @@ Key concept: Use RL + physics-based penalties to evolve a beautiful, stable ecos
 
 import numpy as np
 import pandas as pd
-from dataclasses import dataclass
-from typing import List, Tuple
+import json
+from dataclasses import dataclass, asdict
+from typing import List, Tuple, Dict, Any
 import matplotlib.pyplot as plt
 
 
@@ -50,6 +51,7 @@ class EcosystemSimulator:
         self.soil_map = {}  # {(x, y): Soil}
         self.time_step = 0
         self.history = []
+        self.snapshots: List[Dict[str, Any]] = []  # Store state at each timestep
         
         # Phytoremediation plant database
         self.plant_database = {
@@ -60,6 +62,7 @@ class EcosystemSimulator:
                 'nutrient_needs': {'N': 0.3, 'P': 0.2, 'K': 0.2},
                 'contaminant_uptake': {'Pb': 0.8, 'Cd': 0.6},
                 'symbionts': ['mycorrhizal_fungi'],
+                'color': '#FF4444',
             },
             'nitrogen_fixer': {
                 'root_depth': 3.0,
@@ -67,6 +70,7 @@ class EcosystemSimulator:
                 'height': 4.0,
                 'nutrient_needs': {'N': 0.1, 'P': 0.4, 'K': 0.3},
                 'symbionts': ['nitrogen_bacteria', 'mycorrhizal_fungi'],
+                'color': '#44FF44',
             },
             'nurse_plant': {
                 'root_depth': 1.5,
@@ -74,6 +78,7 @@ class EcosystemSimulator:
                 'height': 5.0,
                 'nutrient_needs': {'N': 0.6, 'P': 0.3, 'K': 0.4},
                 'symbionts': ['mycorrhizal_fungi'],
+                'color': '#4444FF',
             },
             'pioneer': {
                 'root_depth': 1.0,
@@ -81,6 +86,7 @@ class EcosystemSimulator:
                 'height': 2.0,
                 'nutrient_needs': {'N': 0.2, 'P': 0.1, 'K': 0.1},
                 'symbionts': ['nitrogen_bacteria'],
+                'color': '#FFFF44',
             },
         }
     
@@ -153,8 +159,40 @@ class EcosystemSimulator:
             # Real: would use PDE solvers
             pass
         
+        # Capture snapshot
+        self.capture_snapshot()
+        
         self.time_step += 1
         self.history.append(len(self.plants))
+    
+    def capture_snapshot(self) -> None:
+        """Save current ecosystem state as a snapshot."""
+        snapshot = {
+            'time_step': self.time_step,
+            'population': len(self.plants),
+            'plants': [
+                {
+                    'x': p.x,
+                    'y': p.y,
+                    'plant_type': p.plant_type,
+                    'height': p.height,
+                    'canopy_radius': p.canopy_radius,
+                    'fitness': p.fitness,
+                    'symbionts': p.symbionts,
+                    'color': self.plant_database[p.plant_type]['color'],
+                }
+                for p in self.plants
+            ],
+            'width': self.width,
+            'height': self.height,
+        }
+        self.snapshots.append(snapshot)
+    
+    def save_snapshots(self, output_path: str) -> None:
+        """Save all snapshots to JSON for Three.js visualization."""
+        with open(output_path, 'w') as f:
+            json.dump(self.snapshots, f, indent=2)
+        print(f'Saved {len(self.snapshots)} snapshots to {output_path}')
     
     def random_initialization(self, n_plants: int = 20, seed: int = 42) -> None:
         """Initialize ecosystem with random plant placements."""
@@ -234,29 +272,37 @@ def main():
     sim.guided_initialization(hotspots)
     
     print(f'Initial population: {len(sim.plants)} plants')
+    sim.capture_snapshot()  # Capture initial state
     sim.plot_ecosystem('Initial Ecosystem Design')
     plt.savefig('/tmp/ecosystem_initial.png')
+    plt.close()
     
     # Simulate growth over time
     print('\nSimulating ecosystem dynamics...')
     for step in range(50):
         sim.simulate_step()
         if step % 10 == 0:
-            avg_fitness = np.mean([p.fitness for p in sim.plants])
+            avg_fitness = np.mean([p.fitness for p in sim.plants]) if sim.plants else 0
             print(f'  Step {step}: {len(sim.plants)} plants, avg_fitness={avg_fitness:.3f}')
     
     sim.plot_ecosystem('Final Ecosystem Design')
     plt.savefig('/tmp/ecosystem_final.png')
+    plt.close()
     
     print(f'\nFinal population: {len(sim.plants)} plants')
-    print('Population history:', sim.history)
+    print('Population history:', sim.history[-10:])
     
     # Statistics
     type_counts = {}
     for plant in sim.plants:
         type_counts[plant.plant_type] = type_counts.get(plant.plant_type, 0) + 1
     print(f'Plant types: {type_counts}')
-    print(f'Avg fitness: {np.mean([p.fitness for p in sim.plants]):.3f}')
+    avg_fitness = np.mean([p.fitness for p in sim.plants]) if sim.plants else 0
+    print(f'Avg fitness: {avg_fitness:.3f}')
+    
+    # Save snapshots for visualization
+    sim.save_snapshots('/tmp/ecosystem_snapshots.json')
+    print('\nTo visualize: Open ecosystem_viewer.html in your browser')
 
 
 if __name__ == '__main__':
