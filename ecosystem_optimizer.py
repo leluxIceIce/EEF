@@ -9,7 +9,7 @@ import numpy as np
 import pandas as pd
 import json
 from dataclasses import dataclass, asdict
-from typing import List, Tuple, Dict, Any
+from typing import List, Tuple, Dict, Any, Optional
 import matplotlib.pyplot as plt
 
 
@@ -109,7 +109,115 @@ class EcosystemSimulator:
     def distance(self, p1: Plant, p2: Plant) -> float:
         """Euclidean distance between two plants."""
         return np.sqrt((p1.x - p2.x)**2 + (p1.y - p2.y)**2)
-    
+
+    def distance_xy(self, x: float, y: float, other: Plant) -> float:
+        """Distance from an (x,y) coordinate to a plant."""
+        return np.sqrt((x - other.x)**2 + (y - other.y)**2)
+
+    def get_neighbors(self, x: float, y: float, radius: float = 12.0, exclude: Plant = None) -> List[Plant]:
+        return [p for p in self.plants if p is not exclude and self.distance_xy(x, y, p) < radius]
+
+    def symbiosis_score(self, plant_type: str, x: float, y: float, radius: float = 12.0, exclude: Plant = None) -> float:
+        candidate = self.plant_database[plant_type]
+        candidate_symbionts = set(candidate['symbionts'])
+        neighbors = self.get_neighbors(x, y, radius, exclude=exclude)
+
+        if not neighbors:
+            return 0.0
+
+        score = 0.0
+        neighbor_types = set()
+        for neighbor in neighbors:
+            neighbor_types.add(neighbor.plant_type)
+
+            if neighbor.plant_type == plant_type:
+                score -= 0.2
+
+            if candidate_symbionts & set(neighbor.symbionts):
+                score += 0.7
+
+            if neighbor.plant_type != plant_type:
+                score += 0.15
+
+            if self.distance_xy(x, y, neighbor) < max(1.0, neighbor.canopy_radius + 1.5):
+                score -= 0.3
+
+        score += len(neighbors) * 0.05
+        score += len(neighbor_types) * 0.05
+        return score
+
+    def can_place_at(self, x: float, y: float, min_distance: float = 2.0) -> bool:
+        if x < 0 or y < 0 or x > self.width or y > self.height:
+            return False
+        for plant in self.plants:
+            if self.distance_xy(x, y, plant) < min_distance:
+                return False
+        return True
+
+    def propose_growth_candidate(self) -> Optional[Tuple[float, str, float, float]]:
+        if not self.plants:
+            return 0.0, list(self.plant_database.keys())[0], self.width / 2, self.height / 2
+
+        anchor = np.random.choice(self.plants)
+        angle = np.random.uniform(0, 2 * np.pi)
+        radius = np.random.uniform(3.0, 12.0)
+        x = np.clip(anchor.x + np.cos(angle) * radius, 0, self.width)
+        y = np.clip(anchor.y + np.sin(angle) * radius, 0, self.height)
+
+        if not self.can_place_at(x, y):
+            return None
+
+        best_score = -np.inf
+        best_type = None
+        for plant_type in self.plant_database:
+            score = self.symbiosis_score(plant_type, x, y)
+            if score > best_score:
+                best_score = score
+                best_type = plant_type
+
+        return best_score, best_type, x, y
+
+    def grow_generation(self, max_new: int = 4) -> int:
+        new_plants = 0
+        attempts = 0
+        while new_plants < max_new and attempts < max_new * 10:
+            candidate = self.propose_growth_candidate()
+            if candidate is None:
+                attempts += 1
+                continue
+
+            score, plant_type, x, y = candidate
+            if plant_type is None:
+                attempts += 1
+                continue
+
+            if score >= 0 or np.random.random() < 0.2:
+                self.add_plant(x, y, plant_type)
+                new_plants += 1
+            attempts += 1
+
+        return new_plants
+
+    def species_counts(self) -> Dict[str, int]:
+        counts: Dict[str, int] = {}
+        for plant in self.plants:
+            counts[plant.plant_type] = counts.get(plant.plant_type, 0) + 1
+        return counts
+
+    def overall_symbiosis_score(self) -> float:
+        if not self.plants:
+            return 0.0
+        scores = [self.symbiosis_score(plant.plant_type, plant.x, plant.y, exclude=plant) for plant in self.plants]
+        return float(np.mean(scores))
+
+    def overall_diversity(self) -> float:
+        counts = self.species_counts()
+        total = len(self.plants)
+        if total == 0:
+            return 0.0
+        proportions = [count / total for count in counts.values()]
+        return float(1.0 - sum(p ** 2 for p in proportions))
+
     def calculate_fitness(self, plant: Plant) -> float:
         """
         Calculate plant fitness based on:
@@ -140,36 +248,43 @@ class EcosystemSimulator:
     
     def simulate_step(self) -> None:
         """Simulate one time step of ecosystem dynamics."""
-        
-        # Calculate fitness for all plants
+
+        self.grow_generation(max_new=max(1, int(len(self.plants) * 0.15)))
+
+        # Recalculate fitness after new plants are added
         for plant in self.plants:
             self.calculate_fitness(plant)
-        
-        # Stochastic removal of low-fitness plants (mortality)
-        removal_threshold = 0.3
+
+        # Mild mortality: only remove the lowest fitness plants in crowded spots
+        removal_threshold = 0.2
         survivors = []
         for plant in self.plants:
-            if plant.fitness > removal_threshold or np.random.random() < plant.fitness:
+            if plant.fitness > removal_threshold or np.random.random() < plant.fitness * 0.6:
                 survivors.append(plant)
         self.plants = survivors
-        
+
         # Nutrient diffusion and uptake
         for plant in self.plants:
             # Simple: nutrients diffuse outward, plants absorb nearby
             # Real: would use PDE solvers
             pass
-        
-        # Capture snapshot
+
+        # Capture snapshot after growth and pruning
         self.capture_snapshot()
-        
+
         self.time_step += 1
         self.history.append(len(self.plants))
     
     def capture_snapshot(self) -> None:
         """Save current ecosystem state as a snapshot."""
+        counts = self.species_counts()
         snapshot = {
             'time_step': self.time_step,
             'population': len(self.plants),
+            'fill_ratio': min(1.0, len(self.plants) / 100.0),
+            'symbiosis_score': round(self.overall_symbiosis_score(), 3),
+            'diversity': round(self.overall_diversity(), 3),
+            'species_counts': counts,
             'plants': [
                 {
                     'x': p.x,
@@ -198,12 +313,32 @@ class EcosystemSimulator:
         """Initialize ecosystem with random plant placements."""
         np.random.seed(seed)
         plant_types = list(self.plant_database.keys())
-        
+
         for _ in range(n_plants):
             x = np.random.uniform(0, self.width)
             y = np.random.uniform(0, self.height)
             plant_type = np.random.choice(plant_types)
-            self.add_plant(x, y, plant_type)
+            if self.can_place_at(x, y, min_distance=2.0):
+                self.add_plant(x, y, plant_type)
+
+    def seed_initial_population(self, seed: int = 42, n_per_species: int = 2) -> None:
+        """Place an initial seed population with deterministic species coverage."""
+        np.random.seed(seed)
+        species = list(self.plant_database.keys())
+        anchors = [
+            (self.width * 0.2, self.height * 0.2),
+            (self.width * 0.8, self.height * 0.2),
+            (self.width * 0.2, self.height * 0.8),
+            (self.width * 0.8, self.height * 0.8),
+        ]
+
+        for i, plant_type in enumerate(species):
+            cx, cy = anchors[i % len(anchors)]
+            for _ in range(n_per_species):
+                x = np.clip(cx + np.random.uniform(-8, 8), 0, self.width)
+                y = np.clip(cy + np.random.uniform(-8, 8), 0, self.height)
+                if self.can_place_at(x, y, min_distance=2.0):
+                    self.add_plant(x, y, plant_type)
     
     def guided_initialization(self, contaminant_hotspots: List[Tuple[float, float]]) -> None:
         """Initialize ecosystem targeting contaminant hotspots with hyperaccumulators."""
@@ -261,15 +396,9 @@ def main():
     
     # Create simulator
     sim = EcosystemSimulator(width=100, height=100)
-    
-    # Define contaminated hotspots (e.g., from soil testing)
-    hotspots = [(25, 25), (75, 75), (50, 50)]
-    
-    print(f'Hotspots (Pb/Cd contamination): {hotspots}')
-    print('Initializing ecosystem with strategy: hyperaccumulators at hotspots,')
-    print('surrounded by nitrogen fixers and nurse plants...\n')
-    
-    sim.guided_initialization(hotspots)
+    seed = 42
+    print(f'Initializing ecosystem using random seed {seed}...')
+    sim.seed_initial_population(seed=seed, n_per_species=2)
     
     print(f'Initial population: {len(sim.plants)} plants')
     sim.capture_snapshot()  # Capture initial state

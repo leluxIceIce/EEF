@@ -13,8 +13,8 @@
         
         body {
             font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
-            background: #1a1a2e;
-            color: #eee;
+            background: #0f172a;
+            color: #f8fafc;
             overflow: hidden;
         }
         
@@ -38,17 +38,47 @@
             bottom: 20px;
             left: 50%;
             transform: translateX(-50%);
-            background: rgba(0, 0, 0, 0.8);
-            padding: 20px;
-            border-radius: 10px;
+            background: rgba(15, 23, 42, 0.95);
+            padding: 22px;
+            border-radius: 16px;
             pointer-events: all;
-            min-width: 500px;
+            min-width: 520px;
+            box-shadow: 0 30px 80px rgba(15, 23, 42, 0.35);
         }
         
         .control-group {
             margin-bottom: 15px;
         }
         
+        .color-grid {
+            display: grid;
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+            gap: 10px;
+        }
+
+        .color-picker {
+            display: flex;
+            flex-direction: column;
+            gap: 5px;
+        }
+
+        .color-picker input[type="color"] {
+            width: 100%;
+            height: 34px;
+            border: none;
+            padding: 0;
+            background: none;
+            cursor: pointer;
+        }
+
+        .color-toggle {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            margin-top: 5px;
+            font-size: 12px;
+        }
+
         .control-group label {
             display: block;
             margin-bottom: 5px;
@@ -56,7 +86,44 @@
             font-size: 12px;
             text-transform: uppercase;
         }
-        
+
+        .panel-title {
+            font-size: 11px;
+            text-transform: uppercase;
+            letter-spacing: 0.14em;
+            color: #94a3b8;
+            margin-bottom: 12px;
+        }
+
+        .stat-grid {
+            display: grid;
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+            gap: 10px;
+        }
+
+        .stat-card {
+            background: rgba(255, 255, 255, 0.05);
+            border: 1px solid rgba(148, 163, 184, 0.16);
+            border-radius: 12px;
+            padding: 12px;
+            color: #e2e8f0;
+            min-height: 54px;
+        }
+
+        .stat-card strong {
+            display: block;
+            margin-bottom: 6px;
+            font-size: 10px;
+            text-transform: uppercase;
+            letter-spacing: 0.12em;
+            color: #94a3b8;
+        }
+
+        .stat-card span {
+            font-size: 16px;
+            font-weight: 700;
+        }
+
         .slider {
             width: 100%;
             height: 6px;
@@ -115,12 +182,13 @@
             position: absolute;
             top: 20px;
             right: 20px;
-            background: rgba(0, 0, 0, 0.8);
-            padding: 15px;
-            border-radius: 10px;
+            background: rgba(15, 23, 42, 0.92);
+            padding: 18px;
+            border-radius: 16px;
             pointer-events: all;
             font-size: 12px;
-            min-width: 250px;
+            min-width: 260px;
+            box-shadow: 0 20px 50px rgba(0, 0, 0, 0.35);
         }
         
         .info-row {
@@ -139,11 +207,12 @@
             position: absolute;
             top: 20px;
             left: 20px;
-            background: rgba(0, 0, 0, 0.8);
+            background: rgba(15, 23, 42, 0.92);
             padding: 15px;
-            border-radius: 10px;
+            border-radius: 16px;
             pointer-events: all;
             font-size: 11px;
+            box-shadow: 0 20px 50px rgba(0, 0, 0, 0.35);
         }
         
         .legend-item {
@@ -213,6 +282,18 @@
                 <span>Diversity:</span>
                 <span id="diversity">0.00</span>
             </div>
+            <div class="info-row">
+                <span>Symbiosis:</span>
+                <span id="symbiosisScore">0.00</span>
+            </div>
+            <div class="info-row">
+                <span>Fill ratio:</span>
+                <span id="density">0%</span>
+            </div>
+            <div class="info-row">
+                <span>Species counts:</span>
+                <span id="speciesSummary">—</span>
+            </div>
         </div>
         
         <div class="controls">
@@ -220,14 +301,48 @@
                 <label>Timeline</label>
                 <input type="range" id="timeSlider" class="slider" min="0" max="50" value="0">
             </div>
+
+            <div class="control-group">
+                <label>Visualization colors</label>
+                <div class="color-grid">
+                    <div class="color-picker">
+                        <label for="bgColorInput">Background</label>
+                        <input type="color" id="bgColorInput" value="#ffffff">
+                    </div>
+                    <div class="color-picker">
+                        <label for="gridColorInput">Grid lines</label>
+                        <input type="color" id="gridColorInput" value="#444444">
+                    </div>
+                    <div class="color-picker">
+                        <label for="gridCenterColorInput">Grid center</label>
+                        <input type="color" id="gridCenterColorInput" value="#222222">
+                    </div>
+                    <div class="color-picker">
+                        <label for="boundaryColorInput">Boundary box</label>
+                        <input type="color" id="boundaryColorInput" value="#00ff88">
+                    </div>
+                    <div class="color-picker">
+                        <label for="plantColorInput">Plant override</label>
+                        <input type="color" id="plantColorInput" value="#ff4444">
+                    </div>
+                    <div class="color-picker" style="align-self: flex-end;">
+                        <label for="plantColorToggle">&nbsp;</label>
+                        <div class="color-toggle">
+                            <input type="checkbox" id="plantColorToggle">
+                            <span>Use custom plant color</span>
+                        </div>
+                    </div>
+                </div>
+            </div>
             
             <div class="button-group">
+                <button id="prevBtn">◀ Prev</button>
                 <button id="playBtn">▶ Play</button>
                 <button id="pauseBtn">⏸ Pause</button>
                 <button id="resetBtn">↻ Reset</button>
             </div>
             
-            <div style="margin-top: 10px; font-size: 11px; color: #aaa;">
+            <div style="margin-top: 10px; font-size: 11px; color: #94a3b8;">
                 <div>📱 Drag to rotate | Scroll to zoom | Right-click to pan</div>
             </div>
         </div>
@@ -240,8 +355,8 @@
         
         // Three.js Setup
         const scene = new THREE.Scene();
-        scene.background = new THREE.Color(0x0f0f1f);
-        scene.fog = new THREE.Fog(0x0f0f1f, 150, 300);
+        scene.background = new THREE.Color(0xffffff);
+        scene.fog = new THREE.Fog(0xffffff, 150, 300);
 
         const camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.1, 1000);
         camera.position.set(50, 80, 80);
@@ -249,6 +364,7 @@
 
         const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
         renderer.setSize(window.innerWidth, window.innerHeight);
+        renderer.setClearColor(0xffffff, 1);
         renderer.shadowMap.enabled = true;
         document.getElementById('canvas').appendChild(renderer.domElement);
 
@@ -281,6 +397,70 @@
         );
         boundaryWire.position.y = 25;
         scene.add(boundaryWire);
+
+        // Visualization color settings
+        let useCustomPlantColor = false;
+        let plantColorOverride = '#ff4444';
+
+        const bgColorInput = document.getElementById('bgColorInput');
+        const gridColorInput = document.getElementById('gridColorInput');
+        const gridCenterColorInput = document.getElementById('gridCenterColorInput');
+        const boundaryColorInput = document.getElementById('boundaryColorInput');
+        const plantColorInput = document.getElementById('plantColorInput');
+        const plantColorToggle = document.getElementById('plantColorToggle');
+
+        function setGridColors(primary, center) {
+            if (Array.isArray(gridHelper.material)) {
+                gridHelper.material[0].color.set(primary);
+                if (gridHelper.material[1]) gridHelper.material[1].color.set(center);
+            } else if (gridHelper.material && gridHelper.material.color) {
+                gridHelper.material.color.set(primary);
+            }
+        }
+
+        function applyPlantColorOverride() {
+            Object.values(plantObjects).forEach(mesh => {
+                const plant = mesh.userData.plant;
+                const color = useCustomPlantColor
+                    ? new THREE.Color(plantColorOverride)
+                    : new THREE.Color(plant.color);
+
+                const canopy = mesh.children[0];
+                const ring = mesh.children[2];
+
+                if (canopy && canopy.material) {
+                    canopy.material.color.set(color);
+                    canopy.material.emissive.set(color);
+                }
+                if (ring && ring.material) {
+                    ring.material.color.set(color);
+                    ring.material.emissive.set(color);
+                }
+            });
+        }
+
+        function applyVisualizationColors() {
+            const bgColor = new THREE.Color(bgColorInput.value);
+            scene.background = bgColor;
+            scene.fog.color.set(bgColor);
+            renderer.setClearColor(bgColorInput.value, 1);
+            setGridColors(gridColorInput.value, gridCenterColorInput.value);
+            boundaryMat.color.set(boundaryColorInput.value);
+            applyPlantColorOverride();
+        }
+
+        bgColorInput.addEventListener('input', applyVisualizationColors);
+        gridColorInput.addEventListener('input', applyVisualizationColors);
+        gridCenterColorInput.addEventListener('input', applyVisualizationColors);
+        boundaryColorInput.addEventListener('input', applyVisualizationColors);
+        plantColorInput.addEventListener('input', () => {
+            plantColorOverride = plantColorInput.value;
+            if (useCustomPlantColor) applyPlantColorOverride();
+        });
+        plantColorToggle.addEventListener('change', (e) => {
+            useCustomPlantColor = e.target.checked;
+            applyPlantColorOverride();
+        });
 
         // Camera controls
         let isDragging = false, isPanning = false;
@@ -349,7 +529,7 @@
             
             // Canopy (cone)
             const canopyGeom = new THREE.ConeGeometry(plant.canopy_radius, plant.height, 16);
-            const color = new THREE.Color(plant.color);
+            const color = new THREE.Color(useCustomPlantColor ? plantColorOverride : plant.color);
             const canopyMat = new THREE.MeshPhongMaterial({ 
                 color: color,
                 shininess: 100,
@@ -413,13 +593,30 @@
             document.getElementById('popCount').textContent = snapshot.population;
             const avgFit = snapshot.plants.reduce((a, b) => a + b.fitness, 0) / (snapshot.plants.length || 1);
             document.getElementById('avgFitness').textContent = avgFit.toFixed(2);
-            document.getElementById('diversity').textContent = '0.75';
+            document.getElementById('diversity').textContent = (snapshot.diversity || 0.75).toFixed(2);
+            document.getElementById('symbiosisScore').textContent = (snapshot.symbiosis_score ?? 0).toFixed(2);
+            document.getElementById('density').textContent = `${Math.round((snapshot.fill_ratio || 0) * 100)}%`;
+
+            const counts = snapshot.species_counts || snapshot.plants.reduce((acc, plant) => {
+                acc[plant.plant_type] = (acc[plant.plant_type] || 0) + 1;
+                return acc;
+            }, {});
+            document.getElementById('speciesSummary').textContent = Object.entries(counts)
+                .map(([type, count]) => `${type.replace('_', ' ')}: ${count}`)
+                .join(' · ');
         }
 
         // Controls
         document.getElementById('timeSlider').addEventListener('input', (e) => {
             isPlaying = false;
             renderSnapshot(parseInt(e.target.value));
+        });
+
+        document.getElementById('prevBtn').addEventListener('click', () => {
+            isPlaying = false;
+            if (currentStep > 0) {
+                renderSnapshot(currentStep - 1);
+            }
         });
 
         document.getElementById('playBtn').addEventListener('click', () => {
@@ -460,6 +657,7 @@
         // Start
         document.getElementById('timeSlider').max = snapshots.length - 1;
         renderSnapshot(0);
+        applyVisualizationColors();
         animate();
     </script>
 </body>
