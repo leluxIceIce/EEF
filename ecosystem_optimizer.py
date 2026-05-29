@@ -408,9 +408,9 @@ def main():
     
     # Simulate growth over time
     print('\nSimulating ecosystem dynamics...')
-    for step in range(50):
+    for step in range(100):
         sim.simulate_step()
-        if step % 10 == 0:
+        if step % 20 == 0:
             avg_fitness = np.mean([p.fitness for p in sim.plants]) if sim.plants else 0
             print(f'  Step {step}: {len(sim.plants)} plants, avg_fitness={avg_fitness:.3f}')
     
