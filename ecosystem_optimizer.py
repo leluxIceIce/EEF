@@ -276,24 +276,23 @@ class EcosystemSimulator:
         self.history.append(len(self.plants))
     
     def capture_snapshot(self) -> None:
-        """Save current ecosystem state as a snapshot."""
+        """Save current ecosystem state as a snapshot with reduced precision."""
         counts = self.species_counts()
         snapshot = {
             'time_step': self.time_step,
             'population': len(self.plants),
-            'fill_ratio': min(1.0, len(self.plants) / 100.0),
-            'symbiosis_score': round(self.overall_symbiosis_score(), 3),
-            'diversity': round(self.overall_diversity(), 3),
+            'fill_ratio': round(min(1.0, len(self.plants) / 100.0), 2),
+            'symbiosis_score': round(self.overall_symbiosis_score(), 2),
+            'diversity': round(self.overall_diversity(), 2),
             'species_counts': counts,
             'plants': [
                 {
-                    'x': p.x,
-                    'y': p.y,
+                    'x': round(p.x, 1),
+                    'y': round(p.y, 1),
                     'plant_type': p.plant_type,
-                    'height': p.height,
-                    'canopy_radius': p.canopy_radius,
-                    'fitness': p.fitness,
-                    'symbionts': p.symbionts,
+                    'height': round(p.height, 1),
+                    'canopy_radius': round(p.canopy_radius, 1),
+                    'fitness': round(p.fitness, 2),
                     'color': self.plant_database[p.plant_type]['color'],
                 }
                 for p in self.plants
