@@ -1,11 +1,11 @@
 # Climate Engineering Through ML + Physics-Based Optimization
 
-## Vision: From Spectral Data to Designed Ecosystems
+## From Spectral Data to Designed Ecosystems
 
 This project bridges:
 - **Remote Sensing** (SNAP satellite data)
 - **Machine Learning** (RF, cGAN, RL)
-- **Physics** (diffusion, nutrient flows, contamination transport)
+- **Geobiochemistry** (diffusion, nutrient flows, contamination transport)
 - **Generative Design** (Grasshopper CAD)
 - **Environmental Science** (phytoremediation, ecosystem design)
 
