@@ -118,33 +118,51 @@ class EcosystemSimulator:
         return [p for p in self.plants if p is not exclude and self.distance_xy(x, y, p) < radius]
 
     def symbiosis_score(self, plant_type: str, x: float, y: float, radius: float = 12.0, exclude: Plant = None) -> float:
+        """Score placement based on symbiosis alignment and ecosystem balance."""
         candidate = self.plant_database[plant_type]
         candidate_symbionts = set(candidate['symbionts'])
         neighbors = self.get_neighbors(x, y, radius, exclude=exclude)
 
         if not neighbors:
-            return 0.0
+            return 0.5  # Isolated placement gets base score
 
         score = 0.0
-        neighbor_types = set()
+        neighbor_types = {}
+        symbiosis_matches = 0
+        
         for neighbor in neighbors:
-            neighbor_types.add(neighbor.plant_type)
-
-            if neighbor.plant_type == plant_type:
-                score -= 0.2
-
+            neighbor_types[neighbor.plant_type] = neighbor_types.get(neighbor.plant_type, 0) + 1
+            
+            # Heavy reward for symbiosis matches
             if candidate_symbionts & set(neighbor.symbionts):
-                score += 0.7
-
+                symbiosis_matches += 1
+                score += 0.8
+            
+            # Penalize same-type clustering
+            if neighbor.plant_type == plant_type:
+                score -= 0.4
+            
+            # Reward neighbor diversity
             if neighbor.plant_type != plant_type:
-                score += 0.15
+                score += 0.3
+            
+            # Penalize canopy overlap (spatial conflict)
+            dist = self.distance_xy(x, y, neighbor)
+            min_distance = max(1.0, neighbor.canopy_radius + candidate['canopy_radius'])
+            if dist < min_distance:
+                score -= 0.5
 
-            if self.distance_xy(x, y, neighbor) < max(1.0, neighbor.canopy_radius + 1.5):
-                score -= 0.3
-
-        score += len(neighbors) * 0.05
-        score += len(neighbor_types) * 0.05
-        return score
+        # Bonus for diversity of neighbors
+        score += len(neighbor_types) * 0.2
+        
+        # Bonus for symbiosis matches
+        score += symbiosis_matches * 0.4
+        
+        # Penalty for extreme crowding
+        if len(neighbors) > 10:
+            score -= (len(neighbors) - 10) * 0.1
+        
+        return max(-1.0, score)
 
     def can_place_at(self, x: float, y: float, min_distance: float = 2.0) -> bool:
         if x < 0 or y < 0 or x > self.width or y > self.height:
@@ -178,25 +196,55 @@ class EcosystemSimulator:
         return best_score, best_type, x, y
 
     def grow_generation(self, max_new: int = 4) -> int:
-        new_plants = 0
-        attempts = 0
-        while new_plants < max_new and attempts < max_new * 10:
-            candidate = self.propose_growth_candidate()
-            if candidate is None:
-                attempts += 1
+        """Intelligently grow generation with fitness-aware multi-objective optimization."""
+        # Calculate current fitness before adding plants
+        current_avg_fitness = np.mean([p.fitness for p in self.plants]) if self.plants else 0.0
+        
+        # Propose candidates and evaluate them
+        candidates = []
+        for _ in range(max_new * 5):  # Try more candidates
+            proposal = self.propose_growth_candidate()
+            if proposal is None:
                 continue
-
-            score, plant_type, x, y = candidate
+            
+            score, plant_type, x, y = proposal
             if plant_type is None:
-                attempts += 1
                 continue
-
-            if score >= 0 or np.random.random() < 0.2:
-                self.add_plant(x, y, plant_type)
-                new_plants += 1
-            attempts += 1
-
-        return new_plants
+            
+            # Only consider high-quality placements
+            if score < 0.1:
+                continue
+            
+            candidates.append((score, plant_type, x, y))
+        
+        # Sort by symbiosis score (descending)
+        candidates.sort(reverse=True, key=lambda c: c[0])
+        
+        # Add plants only if they maintain or improve overall fitness
+        added = 0
+        for score, plant_type, x, y in candidates[:max_new]:
+            # Create temporary plant to test fitness impact
+            self.add_plant(x, y, plant_type)
+            
+            # Recalculate fitness with new plant
+            for plant in self.plants:
+                self.calculate_fitness(plant)
+            
+            new_avg_fitness = np.mean([p.fitness for p in self.plants])
+            
+            # Accept plant only if it doesn't significantly degrade fitness
+            # Allow small drops (5%) but reject if large drops occur
+            fitness_ratio = new_avg_fitness / max(current_avg_fitness, 0.01)
+            
+            if fitness_ratio >= 0.95 or (added < 1 and fitness_ratio >= 0.90):
+                # Accept: maintains fitness or first plant with minor drop
+                added += 1
+                current_avg_fitness = new_avg_fitness
+            else:
+                # Reject: too much fitness loss
+                self.plants.pop()
+        
+        return added
 
     def species_counts(self) -> Dict[str, int]:
         counts: Dict[str, int] = {}
@@ -220,46 +268,67 @@ class EcosystemSimulator:
 
     def calculate_fitness(self, plant: Plant) -> float:
         """
-        Calculate plant fitness based on:
-        1. Nutrient availability
-        2. Symbiosis partnerships
-        3. Competition with neighbors
-        4. Contaminant stress
+        Calculate plant fitness based on multi-objective optimization:
+        1. Symbiosis partnerships (primary driver)
+        2. Neighbor diversity (secondary driver)
+        3. Mild competition penalty (not aggressive)
+        4. Position quality
         """
-        fitness = 1.0
+        fitness = 0.5  # Base fitness (conservative)
         
-        # Symbiosis bonus: plants with more symbionts nearby are healthier
-        symbiont_bonus = len(plant.symbionts) * 0.1
-        fitness += symbiont_bonus
+        # Strong symbiosis bonus: each compatible neighbor is valuable
+        neighbors = self.get_neighbors(plant.x, plant.y, radius=12.0)
+        neighbor_types = {}
+        symbiosis_count = 0
         
-        # Competition penalty: too many neighbors reduces fitness
-        neighbor_count = sum(1 for other in self.plants 
-                            if other != plant and self.distance(plant, other) < 5.0)
-        competition_penalty = neighbor_count * 0.05
-        fitness -= competition_penalty
+        for neighbor in neighbors:
+            neighbor_types[neighbor.plant_type] = neighbor_types.get(neighbor.plant_type, 0) + 1
+            # Check if symbionts align
+            if set(plant.symbionts) & set(neighbor.symbionts):
+                symbiosis_count += 1
         
-        # Overfitting penalty: too many plants of same type
-        same_type_count = sum(1 for other in self.plants if other.plant_type == plant.plant_type)
-        if same_type_count > 3:
-            fitness -= (same_type_count - 3) * 0.1
+        # Primary fitness driver: symbiosis partnerships (+0.3 per compatible neighbor, max +0.9)
+        symbiosis_bonus = min(0.9, symbiosis_count * 0.3)
+        fitness += symbiosis_bonus
         
-        plant.fitness = max(0.0, fitness)
+        # Secondary driver: diversity of neighbors (+0.2 max for having different types nearby)
+        diversity_bonus = min(0.2, len(neighbor_types) * 0.1)
+        fitness += diversity_bonus
+        
+        # Mild competition penalty: only penalize extreme crowding (-0.1 max)
+        # Don't penalize normal density
+        if len(neighbors) > 8:
+            crowding_penalty = min(0.1, (len(neighbors) - 8) * 0.02)
+            fitness -= crowding_penalty
+        
+        # Small penalty for same-type clustering (prevents monoculture)
+        same_type_neighbors = neighbor_types.get(plant.plant_type, 0)
+        if same_type_neighbors > 3:
+            monoculture_penalty = (same_type_neighbors - 3) * 0.05
+            fitness -= monoculture_penalty
+        
+        plant.fitness = max(0.0, min(2.0, fitness))  # Clamp between 0 and 2
         return plant.fitness
     
     def simulate_step(self) -> None:
         """Simulate one time step of ecosystem dynamics."""
 
-        self.grow_generation(max_new=max(1, int(len(self.plants) * 0.15)))
+        # Conservative growth rate: decreases as population increases
+        # Start with 2-3 plants, level off at 1 plant per generation for large populations
+        growth_rate = max(1, int(3 - len(self.plants) * 0.02))
+        self.grow_generation(max_new=growth_rate)
 
-        # Recalculate fitness after new plants are added
+        # Recalculate fitness after changes
         for plant in self.plants:
             self.calculate_fitness(plant)
 
-        # Mild mortality: only remove the lowest fitness plants in crowded spots
-        removal_threshold = 0.2
+        # Selective mortality: remove very low fitness plants
+        # Only apply mild culling (5% threshold)
+        removal_threshold = 0.3
         survivors = []
         for plant in self.plants:
-            if plant.fitness > removal_threshold or np.random.random() < plant.fitness * 0.6:
+            # Keep high-fitness plants, cull very low fitness with probability
+            if plant.fitness > removal_threshold or np.random.random() < (plant.fitness / removal_threshold):
                 survivors.append(plant)
         self.plants = survivors
 
